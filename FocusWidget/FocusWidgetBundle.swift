@@ -6,7 +6,12 @@ import WidgetKit
 @main
 struct FocusWidgetBundle: WidgetBundle {
     var body: some Widget {
+        NowWidget()
+        FocusLauncherWidget()
         FocusLiveActivity()
+        if #available(iOS 18.0, *) {
+            StartFocusControl()
+        }
     }
 }
 

@@ -58,9 +58,11 @@ targets:
     sources:
       - path: FocusWidget
       - path: Shared/LiveActivity
+      - path: Shared/Widgets
     settings:
       base:
         PRODUCT_NAME: FocusWidget
+        CODE_SIGN_ENTITLEMENTS: FocusWidget/FocusWidget.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: com.davidquiring.onelist.FocusWidget
         INFOPLIST_FILE: FocusWidget/Info.plist
         CODE_SIGN_STYLE: Automatic

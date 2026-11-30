@@ -14,6 +14,7 @@ struct OneListIOSApp: App {
         _timer = State(initialValue: timer)
         AppDelegate.sync = store.sync
         AppDelegate.focusActivity = FocusLiveActivityController(timer: timer, store: store)
+        AppDelegate.widgets = WidgetPublisher(store: store, timer: timer)
     }
 
     var body: some Scene {
@@ -30,6 +31,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     static var sync: CloudSync?
     /// The focus session's Live Activity (Lock Screen, Dynamic Island).
     static var focusActivity: FocusLiveActivityController?
+    /// Home Screen, Lock Screen and Control Center widgets.
+    static var widgets: WidgetPublisher?
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {

@@ -28,6 +28,7 @@ final class FocusLiveActivityController {
 
     /// Also call when the "Now" tasks change, so the activity shows the current task.
     func update() {
+        AppDelegate.widgets?.publish()
         guard timer.isActive else {
             end()
             return

@@ -54,7 +54,10 @@ struct MainView: View {
         .onChange(of: appearance, initial: true) { applyAppearance() }
         .onChange(of: undoManager, initial: true) { store.undoManager = undoManager }
         .onChange(of: store.focusTasks) { if timer.isActive { AppDelegate.focusActivity?.update() } }
+        .onChange(of: store.nowTodos, initial: true) { AppDelegate.widgets?.setNeedsPublish() }
+        .onOpenURL(perform: open)
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { AppDelegate.widgets?.publish() }
             guard phase == .active else { return }
             store.currentDay = Calendar.current.startOfDay(for: .now)
             store.archiveOldDone()
@@ -80,6 +83,22 @@ struct MainView: View {
                 BoardView()
                     .navigationBarTitleDisplayMode(.inline)
             }
+        }
+    }
+
+    /// Widget links: onelist://new (a new task in Now), onelist://focus, onelist://now.
+    private func open(_ url: URL) {
+        guard url.scheme == "onelist" else { return }
+        switch url.host {
+        case "new":
+            searchText = ""
+            store.viewMode = .list
+            let id = store.addItem { $0.isNow = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { store.focus(id) }
+        case "focus":
+            if timer.isActive { timer.isMinimized = false } else { timer.start() }
+        default:
+            break
         }
     }
 
