@@ -89,6 +89,7 @@ final class AppStore {
 
         sync.localItem = { [weak self] id in self?.item(id) }
         sync.allItemIDs = { [weak self] in self?.items.map(\.id) ?? [] }
+        sync.allItems = { [weak self] in self?.items ?? [] }
         sync.onRemoteChanges = { [weak self] changed, deleted in self?.applyRemote(changed, deleted: deleted) }
         sync.start()
         scheduleEnrichment()

@@ -8,8 +8,20 @@ struct OneListApp: App {
     @State private var timer: FocusTimer
 
     init() {
+        Self.migratePreferences()
         _store = State(initialValue: AppStore())
         _timer = State(initialValue: FocusTimer())
+    }
+
+    /// Builds before iCloud sync used the bundle ID com.onelist.app; carry their view settings over once.
+    private static func migratePreferences() {
+        let defaults = UserDefaults.standard
+        guard ProcessInfo.processInfo.environment["ONE_LIST_DATA_DIR"] == nil,
+              !defaults.bool(forKey: "migratedLegacyPreferences"),
+              let legacy = UserDefaults(suiteName: "com.onelist.app")?.persistentDomain(forName: "com.onelist.app")
+        else { return }
+        for (key, value) in legacy where defaults.object(forKey: key) == nil { defaults.set(value, forKey: key) }
+        defaults.set(true, forKey: "migratedLegacyPreferences")
     }
 
     var body: some Scene {

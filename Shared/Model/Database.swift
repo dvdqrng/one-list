@@ -186,6 +186,18 @@ final class Database {
         }
     }
 
+    /// Ids of every item that has a record in iCloud.
+    func syncedItemIDs() -> [String] {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT id FROM item_records", -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        var ids: [String] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let text = sqlite3_column_text(stmt, 0) { ids.append(String(cString: text)) }
+        }
+        return ids
+    }
+
     /// Forgets all sync state (signed out of iCloud, or the cloud data was deleted). Local items stay.
     func resetSyncMetadata() {
         exec("DELETE FROM item_records")

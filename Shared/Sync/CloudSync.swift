@@ -67,6 +67,8 @@ final class CloudSync {
     var localItem: ((String) -> Item?)?
     /// All local item ids (first upload, or after the iCloud data was reset).
     var allItemIDs: (() -> [String])?
+    /// Every local item, for catching up on changes made while sync wasn't running.
+    var allItems: (() -> [Item])?
 
     static let zoneID = CKRecordZone.ID(zoneName: "OneList", ownerName: CKCurrentUserDefaultName)
     static let recordType = "Item"
@@ -132,6 +134,8 @@ final class CloudSync {
 
         if saved == nil {
             uploadEverything()
+        } else {
+            catchUp()
         }
         flushQueued()
         observeApp()
@@ -214,6 +218,25 @@ final class CloudSync {
         engine.state.add(pendingRecordZoneChanges: ids.map { .saveRecord(Self.recordID($0)) })
     }
 
+    /// Uploads what changed while sync wasn't running (an older build without iCloud, a crash before the
+    /// send): items never uploaded or edited after their last upload, and uploaded items deleted since.
+    private func catchUp() {
+        guard let items = allItems?() else { return }
+        var saves: [String] = []
+        for item in items {
+            guard let fields = db.systemFields(for: item.id), let record = Self.decodeSystemFields(fields) else {
+                saves.append(item.id)
+                continue
+            }
+            if let uploaded = record.modificationDate, item.modifiedAt > uploaded.addingTimeInterval(1) {
+                saves.append(item.id)
+            }
+        }
+        let local = Set(items.map(\.id))
+        let deletes = db.syncedItemIDs().filter { !local.contains($0) }
+        if !saves.isEmpty || !deletes.isEmpty { enqueue(saved: saves, deleted: deletes) }
+    }
+
     /// Typing produces a burst of writes; send shortly after it settles so other devices update almost live.
     private func scheduleSend() {
         sendTask?.cancel()
@@ -224,12 +247,13 @@ final class CloudSync {
         }
     }
 
-    /// Pushes do the realtime work; while the app is in front, a slow poll covers missed or delayed pushes.
+    /// Pushes do the realtime work; while the app is in front, a poll covers missed or delayed pushes
+    /// (fetching is cheap when nothing changed: one request with the change token).
     private func startPolling() {
         pollTask?.cancel()
         pollTask = Task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(8))
                 guard !Task.isCancelled, let engine else { return }
                 try? await engine.fetchChanges()
             }
@@ -255,7 +279,9 @@ final class CloudSync {
         observers.append(center.addObserver(forName: inactive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.pollTask?.cancel()
+                #if os(iOS)
+                self.pollTask?.cancel() // suspended anyway; on the Mac the window stays visible, keep polling
+                #endif
                 // Don't leave edits behind when the app goes away.
                 guard let engine = self.engine else { return }
                 #if os(iOS)
