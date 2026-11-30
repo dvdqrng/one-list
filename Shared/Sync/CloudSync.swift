@@ -147,8 +147,8 @@ final class CloudSync {
     func syncNow() async {
         guard let engine else { return }
         do {
-            try await engine.fetchChanges()
-            try await engine.sendChanges()
+            try await Self.fetch(engine)
+            try await Self.send(engine)
         } catch {
             handle(error)
         }
@@ -237,13 +237,25 @@ final class CloudSync {
         if !saves.isEmpty || !deletes.isEmpty { enqueue(saved: saves, deleted: deletes) }
     }
 
+    /// CKSyncEngine traps (crashes the app) when the task awaiting a fetch or send is cancelled midway,
+    /// and debouncing, polling and pull to refresh all cancel tasks. So every call runs in its own
+    /// unstructured task, which the caller's cancellation doesn't reach: the caller stops waiting, the
+    /// sync finishes.
+    nonisolated private static func send(_ engine: CKSyncEngine) async throws {
+        try await Task { try await engine.sendChanges() }.value
+    }
+
+    nonisolated private static func fetch(_ engine: CKSyncEngine) async throws {
+        try await Task { try await engine.fetchChanges() }.value
+    }
+
     /// Typing produces a burst of writes; send shortly after it settles so other devices update almost live.
     private func scheduleSend() {
         sendTask?.cancel()
         sendTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let engine else { return }
-            do { try await engine.sendChanges() } catch { handle(error) }
+            do { try await Self.send(engine) } catch { handle(error) }
         }
     }
 
@@ -255,7 +267,7 @@ final class CloudSync {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(8))
                 guard !Task.isCancelled, let engine else { return }
-                try? await engine.fetchChanges()
+                try? await Self.fetch(engine)
             }
         }
     }
@@ -288,11 +300,11 @@ final class CloudSync {
                 // iOS suspends the app right away; ask for time to finish the upload.
                 let background = UIApplication.shared.beginBackgroundTask(withName: "Sync")
                 Task {
-                    try? await engine.sendChanges()
+                    try? await Self.send(engine)
                     UIApplication.shared.endBackgroundTask(background)
                 }
                 #else
-                Task { try? await engine.sendChanges() }
+                Task { try? await Self.send(engine) }
                 #endif
             }
         })
